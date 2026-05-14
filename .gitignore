@@ -1,0 +1,21 @@
+# Env
+.env
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# Data & DB
+db/
+data/documents/*
+!data/documents/.gitkeep
+
+# Models cache
+.cache/
+models/
+
+# IDE
+.idea/
+.vscode/
+*.log

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -38,7 +39,9 @@ class MCPClient:
 
         command = self.server_config.get("command")
         args = self.server_config.get("args", [])
-        env = self.server_config.get("env", {})
+        env = os.environ.copy()
+        env.update(self.server_config.get("env", {}))
+        cwd = self.server_config.get("cwd")
 
         if not command:
             raise ValueError("MCP 服务器配置缺少 command 字段")
@@ -51,6 +54,7 @@ class MCPClient:
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             env=env,
+            cwd=cwd,
         )
 
         # 发送初始化请求
@@ -82,9 +86,16 @@ class MCPClient:
     async def disconnect(self) -> None:
         """断开与 MCP 服务器的连接。"""
         if self.process:
-            self.process.terminate()
-            await self.process.wait()
-            self.process = None
+            try:
+                self.process.terminate()
+                await asyncio.wait_for(self.process.wait(), timeout=2.0)
+            except asyncio.TimeoutError:
+                self.process.kill()
+                await self.process.wait()
+            except Exception:
+                pass
+            finally:
+                self.process = None
         self._initialized = False
 
     async def _list_tools(self) -> None:

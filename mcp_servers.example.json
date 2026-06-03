@@ -1,0 +1,9 @@
+{
+  "filesystem": {
+    "enabled": false,
+    "command": "python",
+    "args": ["-m", "mcp_server_filesystem", "./data/documents"],
+    "env": {},
+    "cwd": null
+  }
+}

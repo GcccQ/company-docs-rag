@@ -6,7 +6,11 @@
 3. 重新启动 Streamlit 应用
 """
 import shutil
+import sys
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
 
 from config import SETTINGS
 from rag.embedder import build_embeddings

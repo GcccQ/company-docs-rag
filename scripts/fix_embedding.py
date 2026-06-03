@@ -41,12 +41,12 @@ def main():
     )
 
     # 3. 取消注释或添加阿里云 Embedding 配置
-    if "EMBEDDING_BASE_URL" not in content or "# EMBEDDING_BASE_URL" in content:
+    if "EMBEDDING_BASE_URL" not in content and "EMBEDDING_API_KEY" not in content:
         # 在 EMBEDDING_TYPE 后面添加配置
         embedding_config = """
 # 阿里云 DashScope Embedding API（无需下载模型）
 EMBEDDING_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
-EMBEDDING_API_KEY=sk-7e8e08792cf546d993b0a163ec6f96c2
+EMBEDDING_API_KEY=sk-your-dashscope-key
 EMBEDDING_MODEL=text-embedding-v3
 """
         content = re.sub(

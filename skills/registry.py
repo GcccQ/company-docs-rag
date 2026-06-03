@@ -37,11 +37,13 @@ def _load_builtin_skills():
         from .builtin.search import KnowledgeSearchSkill
         from .builtin.summarize import DocumentSummarizeSkill
         from .builtin.analyze import ContentAnalyzeSkill
+        from .builtin.mcp_tool import MCPToolCallSkill
 
         # 注册内置 Skills
         register_skill(KnowledgeSearchSkill())
         register_skill(DocumentSummarizeSkill())
         register_skill(ContentAnalyzeSkill())
+        register_skill(MCPToolCallSkill())
     except ImportError as e:
         # 内置 Skills 尚未实现时忽略
         pass

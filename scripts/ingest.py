@@ -18,9 +18,10 @@ sys.path.insert(0, str(ROOT))
 
 from config import SETTINGS  # noqa: E402
 from rag.embedder import build_embeddings  # noqa: E402
+from rag.file_tracker import FileTracker  # noqa: E402
 from rag.loader import load_documents  # noqa: E402
 from rag.splitter import split_documents  # noqa: E402
-from rag.vectorstore import build_vectorstore  # noqa: E402
+from rag.vectorstore import build_vectorstore, delete_documents_by_sources  # noqa: E402
 
 
 def main():
@@ -49,6 +50,10 @@ def main():
     paths = [Path(p) for p in args.paths] if args.paths else [SETTINGS.docs_dir]
     print(f"[INFO] 入库路径: {[str(p) for p in paths]}")
 
+    tracker = FileTracker(SETTINGS.tracker_file)
+    if args.reset:
+        tracker.clear()
+
     docs = load_documents(paths)
     if not docs:
         print("[WARN] 未加载到任何文档,退出。")
@@ -61,7 +66,13 @@ def main():
     print(f"[INFO] 切分得到 {len(chunks)} 个 chunk,开始向量化并写入 Chroma...")
 
     embeddings = build_embeddings()
+    sources = {Path(doc.metadata["source"]) for doc in docs if doc.metadata.get("source")}
+    if not args.reset:
+        delete_documents_by_sources(sources, embeddings)
     build_vectorstore(chunks, embeddings, reset=args.reset)
+    for source in sources:
+        chunk_count = sum(1 for chunk in chunks if chunk.metadata.get("source") == str(source))
+        tracker.add_file(source, chunk_count)
     print(f"[OK]  向量库已写入: {SETTINGS.vector_db_dir}")
 
 

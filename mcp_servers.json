@@ -1,0 +1,16 @@
+{
+  "kb_file": {
+    "enabled": true,
+    "command": "python",
+    "args": ["mcp_servers/kb_file_server.py"],
+    "env": {"PYTHONIOENCODING": "utf-8"},
+    "cwd": null
+  },
+  "filesystem": {
+    "enabled": false,
+    "command": "python",
+    "args": ["-m", "mcp_server_filesystem", "./data/documents"],
+    "env": {},
+    "cwd": null
+  }
+}

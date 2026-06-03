@@ -15,9 +15,10 @@ from rag.chain import build_rag_chain
 from rag.embedder import build_embeddings
 from rag.loader import load_documents
 from rag.splitter import split_documents
-from rag.vectorstore import build_vectorstore
+from rag.vectorstore import build_vectorstore, delete_documents_by_sources
 from rag.file_tracker import FileTracker
 from skills import get_skill_registry
+from mcp.registry import get_mcp_tool_registry, initialize_mcp_servers_sync
 
 st.set_page_config(
     page_title="企业知识库 RAG 问答",
@@ -38,6 +39,15 @@ def get_chain(use_hybrid=False, use_reranker=False):
 
 def reset_chain_cache():
     get_chain.clear()
+
+
+@st.cache_resource(show_spinner="正在连接 MCP 服务器...")
+def get_mcp_status():
+    return initialize_mcp_servers_sync()
+
+
+def reset_mcp_cache():
+    get_mcp_status.clear()
 
 
 def sidebar():
@@ -117,13 +127,61 @@ def sidebar():
                 with col2:
                     # 删除按钮
                     if st.button("🗑️", key=f"del_{record.file_path}", help="删除此文件记录"):
+                        embeddings = get_embeddings()
+                        delete_documents_by_sources([record.file_path], embeddings)
                         tracker.remove_file(Path(record.file_path))
-                        st.success(f"已删除 {record.file_name} 的记录")
+                        reset_chain_cache()
+                        st.success(f"已删除 {record.file_name} 的记录和向量数据")
                         st.rerun()
 
     st.sidebar.divider()
 
-        # Skills 管理
+    with st.sidebar.expander("🔌 MCP 工具"):
+        st.caption(f"状态: {'已启用' if SETTINGS.mcp.enabled else '未启用'}")
+        st.caption(f"配置文件: `{SETTINGS.mcp.servers_config_file.name}`")
+
+        if not SETTINGS.mcp.enabled:
+            st.info("MCP 未启用。请在 `.env` 中设置 `MCP_ENABLED=true`。")
+        elif not SETTINGS.mcp.servers:
+            st.info("尚未配置 MCP Server。请编辑 `mcp_servers.json`。")
+        else:
+            st.write(f"已配置 {len(SETTINGS.mcp.servers)} 个 MCP Server:")
+            for name, cfg in SETTINGS.mcp.servers.items():
+                state = "停用" if not cfg.get("enabled", True) else "待连接"
+                st.caption(f"• **{name}** · {state}")
+
+            if st.button("连接/刷新 MCP", use_container_width=True):
+                with st.spinner("正在连接 MCP 服务器..."):
+                    reset_mcp_cache()
+                    st.session_state.mcp_status = get_mcp_status()
+                    st.success("MCP 连接完成！")
+
+            status = st.session_state.get("mcp_status")
+            if status:
+                # 显示调试信息
+                st.caption(f"调试信息: {status}")
+
+                for name, info in status.get("servers", {}).items():
+                    if info.get("disabled"):
+                        st.caption(f"⏸️ {name}: 已停用")
+                    else:
+                        st.caption(
+                            f"✅ {name}: 发现 {info.get('tools', 0)} 个工具, 注册 {info.get('registered', 0)} 个"
+                        )
+                for name, error in status.get("errors", {}).items():
+                    st.error(f"{name}: {error}")
+
+            tools = get_mcp_tool_registry().list_mcp_tools()
+            if tools:
+                st.write(f"已注册 {len(tools)} 个 MCP 工具:")
+                for tool in tools:
+                    st.caption(f"• `{tool.metadata.name}` - {tool.metadata.description}")
+            else:
+                st.caption("暂无已注册 MCP 工具。")
+
+    st.sidebar.divider()
+
+    # Skills 管理
     with st.sidebar.expander("🛠️ Skills 管理"):
         registry = get_skill_registry()
         skills = registry.list_skills()
@@ -194,6 +252,8 @@ def ingest_uploaded(files, reset: bool = False):
 
     progress.progress(0.6, text=f"向量化 {len(chunks)} 个 chunk...")
     embeddings = get_embeddings()
+    if not reset:
+        delete_documents_by_sources(files_to_process, embeddings)
     build_vectorstore(chunks, embeddings, reset=reset)
 
     # 更新文件追踪记录
@@ -216,6 +276,7 @@ def ingest_uploaded(files, reset: bool = False):
 def clear_db():
     if SETTINGS.vector_db_dir.exists():
         shutil.rmtree(SETTINGS.vector_db_dir)
+    FileTracker(SETTINGS.tracker_file).clear()
     reset_chain_cache()
     st.sidebar.success("向量库已清空。")
 

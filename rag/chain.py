@@ -107,28 +107,27 @@ class RAGChain:
             if not self.hybrid_retriever.is_initialized():
                 # 从向量库加载所有文档用于 BM25
                 all_docs = self.vs.get()
-                if all_docs and "documents" in all_docs:
+                raw_docs = all_docs.get("documents", []) if all_docs else []
+                if raw_docs:
                     from langchain_core.documents import Document as LCDocument
                     docs_for_bm25 = [
                         LCDocument(page_content=doc, metadata=meta)
                         for doc, meta in zip(
-                            all_docs["documents"], all_docs.get("metadatas", [])
+                            raw_docs, all_docs.get("metadatas") or [{}] * len(raw_docs)
                         )
                     ]
                     self.hybrid_retriever.initialize(docs_for_bm25)
+                else:
+                    return []
 
             # 混合检索召回更多候选
-            docs = self.hybrid_retriever.retrieve(question, top_k=self.top_k * 2)
+            try:
+                docs = self.hybrid_retriever.retrieve(question, top_k=self.top_k * 2)
+            except Exception as e:
+                print(f"[WARN] 混合检索失败,回退到向量检索: {e}")
+                docs = self._vector_retrieve(question)
         else:
-            # 普通向量检索
-            results = self.vs.similarity_search_with_relevance_scores(
-                question, k=self.top_k * 2 if self.use_reranker else self.top_k
-            )
-            docs: List[Document] = []
-            for doc, score in results:
-                if score is None or score >= self.score_threshold:
-                    doc.metadata["_score"] = float(score) if score is not None else None
-                    docs.append(doc)
+            docs = self._vector_retrieve(question)
 
         # 使用 Reranker 重排序
         if self.use_reranker and self.reranker and docs:
@@ -136,6 +135,22 @@ class RAGChain:
         else:
             docs = docs[:self.top_k]
 
+        return docs
+
+    def _vector_retrieve(self, question: str) -> List[Document]:
+        try:
+            results = self.vs.similarity_search_with_relevance_scores(
+                question, k=self.top_k * 2 if self.use_reranker else self.top_k
+            )
+        except Exception as e:
+            print(f"[WARN] 向量检索失败: {e}")
+            return []
+
+        docs: List[Document] = []
+        for doc, score in results:
+            if score is None or score >= self.score_threshold:
+                doc.metadata["_score"] = float(score) if score is not None else None
+                docs.append(doc)
         return docs
 
     def ask(self, question: str) -> RAGAnswer:

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import json
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -51,6 +52,7 @@ class MCPConfig:
     enabled: bool
     servers: dict  # MCP 服务器配置
     timeout: int
+    servers_config_file: Path
 
 
 @dataclass
@@ -106,11 +108,30 @@ def load_settings() -> Settings:
     if not skills_dir.is_absolute():
         skills_dir = ROOT_DIR / skills_dir
 
-    # MCP 配置
+    mcp_servers_config = os.getenv("MCP_SERVERS_CONFIG") or "./mcp_servers.json"
+    mcp_servers_config_file = Path(mcp_servers_config)
+    if not mcp_servers_config_file.is_absolute():
+        mcp_servers_config_file = ROOT_DIR / mcp_servers_config_file
+
+    mcp_servers = {}
+    if mcp_servers_config_file.exists():
+        try:
+            with open(mcp_servers_config_file, "r", encoding="utf-8") as f:
+                loaded = json.load(f)
+                if isinstance(loaded, dict):
+                    mcp_servers = {
+                        name: cfg
+                        for name, cfg in loaded.items()
+                        if isinstance(name, str) and isinstance(cfg, dict)
+                    }
+        except Exception as e:
+            print(f"[WARN] MCP 配置文件读取失败: {e}")
+
     mcp = MCPConfig(
         enabled=os.getenv("MCP_ENABLED", "false").lower() == "true",
-        servers={},  # 从 MCP_SERVERS_CONFIG 文件加载
+        servers=mcp_servers,
         timeout=_get_int("MCP_TIMEOUT", 30),
+        servers_config_file=mcp_servers_config_file,
     )
 
     # Agent 配置
